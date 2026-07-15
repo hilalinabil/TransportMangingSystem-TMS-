@@ -1,4 +1,4 @@
-package com.example.tms.authService.entity.enums;
+package com.example.tms.authService.enums;
 
 public enum Role {
     SUPER_ADMIN,

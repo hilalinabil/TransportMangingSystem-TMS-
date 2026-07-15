@@ -38,10 +38,10 @@ public class SecurityConfig {
                                 "/auth/staff/login"
                         ).permitAll()
                         .requestMatchers("/auth/admin/create").hasRole("SUPER_ADMIN")
-                        .requestMatchers("/auth/staff/create").hasRole("ADMIN")
+                        .requestMatchers("/auth/staff/create").hasAnyRole("SUPER_ADMIN", "ADMIN")
                         .requestMatchers(
-                                "/auth/account/disable/**",
-                                "/auth/account/enable/**"
+                                "/auth/account/disable",
+                                "/auth/account/enable"
                         ).hasAnyRole("SUPER_ADMIN", "ADMIN")
                         .requestMatchers("/auth/password/change").authenticated()
                         .anyRequest().authenticated()

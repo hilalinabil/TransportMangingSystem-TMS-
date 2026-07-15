@@ -1,6 +1,6 @@
 package com.example.tms.authService.dto.response;
 
-import com.example.tms.authService.entity.enums.Role;
+import com.example.tms.authService.enums.Role;
 import lombok.*;
 
 import java.time.LocalDateTime;

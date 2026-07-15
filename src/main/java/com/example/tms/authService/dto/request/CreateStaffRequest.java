@@ -1,6 +1,6 @@
 package com.example.tms.authService.dto.request;
 
-import com.example.tms.authService.entity.enums.Role;
+import com.example.tms.authService.enums.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

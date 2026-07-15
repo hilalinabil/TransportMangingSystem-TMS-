@@ -1,7 +1,7 @@
 package com.example.tms.authService.config;
 
 import com.example.tms.authService.entity.StaffUser;
-import com.example.tms.authService.entity.enums.Role;
+import com.example.tms.authService.enums.Role;
 import com.example.tms.authService.repository.StaffUserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

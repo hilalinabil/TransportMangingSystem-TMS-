@@ -1,6 +1,6 @@
 package com.example.tms.authService.entity;
 
-import com.example.tms.authService.entity.enums.Role;
+import com.example.tms.authService.enums.Role;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.data.annotation.CreatedDate;

@@ -4,7 +4,7 @@ import com.example.tms.authService.dto.request.*;
 import com.example.tms.authService.dto.response.*;
 import com.example.tms.authService.entity.ClientUser;
 import com.example.tms.authService.entity.StaffUser;
-import com.example.tms.authService.entity.enums.Role;
+import com.example.tms.authService.enums.Role;
 import com.example.tms.authService.exception.*;
 import com.example.tms.authService.repository.ClientUserRepository;
 import com.example.tms.authService.repository.StaffUserRepository;
@@ -158,14 +158,14 @@ public class AuthServiceImpl implements AuthService {
                 .or(() -> staffUserRepository.findByEmail(adminUsername))
                 .orElseThrow(() -> new UserNotFoundException("Admin actor not found"));
 
-        // Only ADMIN can create FLEET_MANAGER, OPERATIONS_MANAGER, DRIVER
-        if (admin.getRole() != Role.ADMIN) {
-            throw new UnauthorizedActionException("Only ADMIN is authorized to create staff members");
+        // Only ADMIN or SUPER_ADMIN can create FLEET_MANAGER, OPERATIONS_MANAGER, DRIVER
+        if (admin.getRole() != Role.ADMIN && admin.getRole() != Role.SUPER_ADMIN) {
+            throw new UnauthorizedActionException("Only ADMIN or SUPER_ADMIN is authorized to create staff members");
         }
 
         Role targetRole = request.getRole();
         if (targetRole == Role.SUPER_ADMIN || targetRole == Role.ADMIN) {
-            throw new UnauthorizedActionException("ADMIN cannot create SUPER_ADMIN or ADMIN accounts");
+            throw new UnauthorizedActionException("Cannot create SUPER_ADMIN or ADMIN accounts via this endpoint");
         }
 
         if (staffUserRepository.existsByEmail(request.getEmail())
@@ -309,19 +309,14 @@ public class AuthServiceImpl implements AuthService {
             case DRIVER -> "DRV";
         };
 
-        // Fetch all staff to calculate the highest index dynamically for this role
-        List<StaffUser> staffWithRole = staffUserRepository.findAll().stream()
-                .filter(u -> u.getMatricule() != null && u.getMatricule().startsWith(prefix + "-"))
-                .toList();
+        // Fetch only the max matricule for the specific prefix directly from the database
+        String maxMatricule = staffUserRepository.findMaxMatriculeByPrefix(prefix).orElse(null);
 
         int maxId = 0;
-        for (StaffUser u : staffWithRole) {
+        if (maxMatricule != null) {
             try {
-                String numPart = u.getMatricule().substring(prefix.length() + 1);
-                int idVal = Integer.parseInt(numPart);
-                if (idVal > maxId) {
-                    maxId = idVal;
-                }
+                String numPart = maxMatricule.substring(prefix.length() + 1);
+                maxId = Integer.parseInt(numPart);
             } catch (Exception e) {
                 // Ignore parsing errors of non-standard matricules
             }
