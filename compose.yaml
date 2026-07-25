@@ -1,32 +1,80 @@
 services:
 
-  auth-db:
-    image: mysql:8.4
-
-    container_name: auth-db
-
+  nginx:
+    image: nginx:alpine
+    container_name: nginx-tms-container
     restart: unless-stopped
 
+    ports:
+      - "80:80"
+
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "-q", "http://localhost/" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+
+    depends_on:
+      tms-app:
+        condition: service_healthy
+
+
+  auth-db:
+    image: mysql:8.4
+    container_name: auth-db
+    restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-
     ports:
       - "3307:3306"
-
     volumes:
       - auth_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${MYSQL_USER}", "-p${MYSQL_PASSWORD}"]
+      timeout: 5s
+      retries: 10
+      interval: 5s
+
+  tms-db:
+    image: mysql:8.4
+    container_name: tms-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TMS_MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${TMS_MYSQL_DATABASE}
+      MYSQL_USER: ${TMS_MYSQL_USER}
+      MYSQL_PASSWORD: ${TMS_MYSQL_PASSWORD}
+    ports:
+      - "3308:3306"
+    volumes:
+      - tms_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${TMS_MYSQL_USER}", "-p${TMS_MYSQL_PASSWORD}"]
+      timeout: 5s
+      retries: 10
+      interval: 5s
 
   tms-app:
     build:
       context: .
-
     container_name: tms-app
+    expose:
+      - "8080"
 
-    ports:
-      - "8080:8080"
+    healthcheck:
+
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/actuator/health" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
 
     environment:
       MYSQL_HOST: auth-db
@@ -34,14 +82,24 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+
+      TMS_MYSQL_HOST: tms-db
+      TMS_MYSQL_PORT: 3306
+      TMS_MYSQL_DATABASE: ${TMS_MYSQL_DATABASE}
+      TMS_MYSQL_USER: ${TMS_MYSQL_USER}
+      TMS_MYSQL_PASSWORD: ${TMS_MYSQL_PASSWORD}
+
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      JWT_EXPERATION: ${JWT_EXPERATION}
+      JWT_EXPIRATION: ${JWT_EXPIRATION}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL}
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD}
       SUPER_ADMIN_MATR: ${SUPER_ADMIN_MATR}
-
     depends_on:
-      - auth-db
+      auth-db:
+        condition: service_healthy
+      tms-db:
+        condition: service_healthy
 
 volumes:
   auth_data:
+  tms_data:

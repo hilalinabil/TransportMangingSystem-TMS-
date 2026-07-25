@@ -10,8 +10,10 @@ import com.example.tms.authService.repository.ClientUserRepository;
 import com.example.tms.authService.repository.StaffUserRepository;
 import com.example.tms.authService.security.JwtService;
 import com.example.tms.authService.service.AuthService;
+import com.example.tms.authService.event.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class AuthServiceImpl implements AuthService {
     private final StaffUserRepository staffUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -49,6 +52,12 @@ public class AuthServiceImpl implements AuthService {
                 .build();
 
         ClientUser savedClient = clientUserRepository.save(client);
+        eventPublisher.publishEvent(new ClientRegisteredEvent(
+                savedClient.getId(),
+                savedClient.getCompanyName(),
+                savedClient.getEmail(),
+                savedClient.getEnabled()
+        ));
         return mapToClientResponse(savedClient);
     }
 
@@ -146,6 +155,15 @@ public class AuthServiceImpl implements AuthService {
                 .build();
 
         StaffUser savedAdmin = staffUserRepository.save(admin);
+        eventPublisher.publishEvent(new StaffCreatedEvent(
+                savedAdmin.getId(),
+                savedAdmin.getMatricule(),
+                savedAdmin.getEmail(),
+                savedAdmin.getRole(),
+                savedAdmin.getFirstName(),
+                savedAdmin.getLastName(),
+                savedAdmin.getEnabled()
+        ));
         return mapToStaffResponse(savedAdmin);
     }
 
@@ -187,6 +205,15 @@ public class AuthServiceImpl implements AuthService {
                 .build();
 
         StaffUser savedStaff = staffUserRepository.save(staff);
+        eventPublisher.publishEvent(new StaffCreatedEvent(
+                savedStaff.getId(),
+                savedStaff.getMatricule(),
+                savedStaff.getEmail(),
+                savedStaff.getRole(),
+                savedStaff.getFirstName(),
+                savedStaff.getLastName(),
+                savedStaff.getEnabled()
+        ));
         return mapToStaffResponse(savedStaff);
     }
 
@@ -231,6 +258,11 @@ public class AuthServiceImpl implements AuthService {
 
             target.setEnabled(false);
             staffUserRepository.save(target);
+            eventPublisher.publishEvent(new StaffDisabledEvent(
+                    target.getId(),
+                    target.getMatricule(),
+                    target.getRole()
+            ));
         }
     }
 
@@ -268,6 +300,11 @@ public class AuthServiceImpl implements AuthService {
 
             target.setEnabled(true);
             staffUserRepository.save(target);
+            eventPublisher.publishEvent(new StaffEnabledEvent(
+                    target.getId(),
+                    target.getMatricule(),
+                    target.getRole()
+            ));
         }
     }
 

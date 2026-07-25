@@ -4,7 +4,7 @@ import com.example.tms.authService.dto.request.*;
 import com.example.tms.authService.dto.response.*;
 import com.example.tms.authService.entity.ClientUser;
 import com.example.tms.authService.entity.StaffUser;
-import com.example.tms.authService.entity.enums.Role;
+import com.example.tms.authService.enums.Role;
 import com.example.tms.authService.exception.*;
 import com.example.tms.authService.repository.ClientUserRepository;
 import com.example.tms.authService.repository.StaffUserRepository;
@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Collections;
@@ -40,6 +41,9 @@ class AuthServiceTest {
 
     @Mock
     private JwtService jwtService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private AuthServiceImpl authService;
@@ -172,7 +176,6 @@ class AuthServiceTest {
         when(staffUserRepository.existsByEmail(any())).thenReturn(false);
         when(clientUserRepository.existsByEmail(any())).thenReturn(false);
         when(passwordEncoder.encode(any())).thenReturn("encoded_pass");
-        when(staffUserRepository.findAll()).thenReturn(Collections.emptyList()); // For matricule index
 
         StaffUser newAdmin = StaffUser.builder()
                 .id(5L)
@@ -214,7 +217,6 @@ class AuthServiceTest {
         when(staffUserRepository.findByMatricule("ADM-00001")).thenReturn(Optional.of(testAdmin));
         when(staffUserRepository.existsByEmail(any())).thenReturn(false);
         when(passwordEncoder.encode(any())).thenReturn("encoded_pass");
-        when(staffUserRepository.findAll()).thenReturn(Collections.emptyList());
 
         StaffUser newDriver = StaffUser.builder()
                 .id(6L)
