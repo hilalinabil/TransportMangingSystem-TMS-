@@ -34,3 +34,6 @@ build/
 
 ### .Properties file ###
 **/application.properties
+
+### adding .env file ####
+.env

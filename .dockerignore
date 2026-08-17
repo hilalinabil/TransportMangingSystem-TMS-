@@ -1,0 +1,18 @@
+# Maven compiled output
+target/
+
+
+# Version control
+.git/
+.gitignore
+
+# IDEs and local settings
+.idea/
+.vscode/
+*.iml
+*.class
+
+# Docker files
+Dockerfile
+.dockerignore
+docker-compose.yml
