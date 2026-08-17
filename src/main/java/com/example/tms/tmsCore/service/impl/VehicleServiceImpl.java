@@ -1,5 +1,6 @@
 package com.example.tms.tmsCore.service.impl;
 
+import com.example.tms.authService.service.AuditLogService;
 import com.example.tms.tmsCore.dto.VehicleDto;
 import com.example.tms.tmsCore.dto.VehicleRequest;
 import com.example.tms.tmsCore.exception.BusinessRuleException;
@@ -22,6 +23,7 @@ import java.util.stream.Collectors;
 public class VehicleServiceImpl implements VehicleService {
 
     private final VehicleRepository vehicleRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional("tmsTransactionManager")
@@ -34,6 +36,10 @@ public class VehicleServiceImpl implements VehicleService {
 
         Vehicle vehicle = VehicleMapper.toEntity(request);
         Vehicle savedVehicle = vehicleRepository.save(vehicle);
+
+        auditLogService.logCurrentActor("CREATE_VEHICLE", "VEHICLE", 
+                "Created vehicle #" + savedVehicle.getId() + " [" + savedVehicle.getRegistrationNumber() + "] (" + savedVehicle.getBrand() + " " + savedVehicle.getModel() + ")");
+
         return VehicleMapper.toDto(savedVehicle);
     }
 
@@ -51,6 +57,10 @@ public class VehicleServiceImpl implements VehicleService {
 
         VehicleMapper.updateEntity(request, vehicle);
         Vehicle updatedVehicle = vehicleRepository.save(vehicle);
+
+        auditLogService.logCurrentActor("UPDATE_VEHICLE", "VEHICLE", 
+                "Updated vehicle details for #" + updatedVehicle.getId() + " [" + updatedVehicle.getRegistrationNumber() + "]");
+
         return VehicleMapper.toDto(updatedVehicle);
     }
 
@@ -83,5 +93,8 @@ public class VehicleServiceImpl implements VehicleService {
         }
         
         vehicleRepository.delete(vehicle);
+
+        auditLogService.logCurrentActor("DELETE_VEHICLE", "VEHICLE", 
+                "Deleted vehicle #" + id + " [" + vehicle.getRegistrationNumber() + "]");
     }
 }

@@ -1,6 +1,7 @@
 package com.example.tms.tmsCore.service.impl;
 
 import com.example.tms.authService.facade.AuthServiceFacade;
+import com.example.tms.authService.service.AuditLogService;
 import com.example.tms.tmsCore.dto.TransportRequestCreateRequest;
 import com.example.tms.tmsCore.dto.TransportRequestDto;
 import com.example.tms.tmsCore.exception.BusinessRuleException;
@@ -25,6 +26,7 @@ public class TransportRequestServiceImpl implements TransportRequestService {
 
     private final TransportRequestRepository transportRequestRepository;
     private final AuthServiceFacade authServiceFacade;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional("tmsTransactionManager")
@@ -50,6 +52,10 @@ public class TransportRequestServiceImpl implements TransportRequestService {
         TransportRequest tr = TransportRequestMapper.toEntity(request, clientId);
         TransportRequest savedTr = transportRequestRepository.save(tr);
         String clientName = authServiceFacade.getClientName(savedTr.getClientId());
+
+        auditLogService.logCurrentActor("CREATE_TRANSPORT_REQUEST", "REQUEST", 
+                "Submitted transport request #" + savedTr.getId() + " for client: " + clientName + " (Cargo: " + savedTr.getCargoDescription() + ")");
+
         return TransportRequestMapper.toDto(savedTr, clientName);
     }
 
@@ -116,6 +122,10 @@ public class TransportRequestServiceImpl implements TransportRequestService {
         tr.setStatus(status);
         TransportRequest updated = transportRequestRepository.save(tr);
         String clientName = authServiceFacade.getClientName(updated.getClientId());
+
+        auditLogService.logCurrentActor("UPDATE_REQUEST_STATUS", "REQUEST", 
+                "Updated status for transport request #" + updated.getId() + " to: " + status);
+
         return TransportRequestMapper.toDto(updated, clientName);
     }
 
@@ -143,6 +153,10 @@ public class TransportRequestServiceImpl implements TransportRequestService {
         tr.setStatus(TransportRequestStatus.CANCELLED);
         TransportRequest updated = transportRequestRepository.save(tr);
         String clientName = authServiceFacade.getClientName(updated.getClientId());
+
+        auditLogService.logCurrentActor("CANCEL_TRANSPORT_REQUEST", "REQUEST", 
+                "Cancelled transport request #" + updated.getId());
+
         return TransportRequestMapper.toDto(updated, clientName);
     }
 }

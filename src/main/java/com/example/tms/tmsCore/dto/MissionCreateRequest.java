@@ -1,6 +1,6 @@
 package com.example.tms.tmsCore.dto;
 
-import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
@@ -23,10 +23,9 @@ public class MissionCreateRequest {
     private Long driverProfileId;
 
     @NotNull(message = "Planned start date is required")
-    @Future(message = "Planned start date must be in the future")
+    @FutureOrPresent(message = "Planned start date cannot be in the past")
     private LocalDateTime plannedStartDate;
 
     @NotNull(message = "Planned end date is required")
-    @Future(message = "Planned end date must be in the future")
     private LocalDateTime plannedEndDate;
 }

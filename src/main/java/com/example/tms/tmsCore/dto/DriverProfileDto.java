@@ -14,7 +14,10 @@ import java.time.LocalDateTime;
 public class DriverProfileDto {
     private Long id;
     private Long staffUserId;
+    private String matricule;
     private String driverName; // Resolved via AuthServiceFacade
+    private String fullName;
+    private String email;
     private String licenseNumber;
     private String licenseCategory;
     private LocalDate licenseExpirationDate;

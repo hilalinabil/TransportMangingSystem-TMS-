@@ -41,6 +41,28 @@ public class AuthServiceFacadeImpl implements AuthServiceFacade {
     }
 
     @Override
+    public String getDriverMatricule(Long staffUserId) {
+        return staffUserRepository.findById(staffUserId)
+                .map(user -> user.getMatricule())
+                .orElse("N/A");
+    }
+
+    @Override
+    public String getDriverEmail(Long staffUserId) {
+        return staffUserRepository.findById(staffUserId)
+                .map(user -> user.getEmail())
+                .orElse("N/A");
+    }
+
+    @Override
+    public java.util.List<Long> getAllDriverStaffUserIds() {
+        return staffUserRepository.findAll().stream()
+                .filter(user -> user.getRole() == Role.DRIVER)
+                .map(user -> user.getId())
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    @Override
     public Long getStaffUserIdByUsername(String username) {
         return staffUserRepository.findByMatricule(username)
                 .or(() -> staffUserRepository.findByEmail(username))

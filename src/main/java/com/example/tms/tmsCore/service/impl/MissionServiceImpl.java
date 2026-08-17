@@ -1,6 +1,7 @@
 package com.example.tms.tmsCore.service.impl;
 
 import com.example.tms.authService.facade.AuthServiceFacade;
+import com.example.tms.authService.service.AuditLogService;
 import com.example.tms.tmsCore.driver.AvailabilityStatus;
 import com.example.tms.tmsCore.driver.DriverProfile;
 import com.example.tms.tmsCore.dto.MissionCreateRequest;
@@ -38,13 +39,26 @@ public class MissionServiceImpl implements MissionService {
     private final VehicleRepository vehicleRepository;
     private final DriverProfileRepository driverProfileRepository;
     private final AuthServiceFacade authServiceFacade;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional("tmsTransactionManager")
     public MissionDto createMission(MissionCreateRequest request) {
         log.info("Planning mission for transport request id: {}", request.getTransportRequestId());
 
-        // 1. Validate TransportRequest
+        // 1. Date Validations
+        LocalDateTime nowTolerance = LocalDateTime.now().minusMinutes(5);
+        if (request.getPlannedStartDate() == null || request.getPlannedEndDate() == null) {
+            throw new BusinessRuleException("Planned start date and end date are required.");
+        }
+        if (request.getPlannedStartDate().isBefore(nowTolerance)) {
+            throw new BusinessRuleException("Planned start date cannot be in the past.");
+        }
+        if (!request.getPlannedEndDate().isAfter(request.getPlannedStartDate())) {
+            throw new BusinessRuleException("Planned end date must be strictly after planned start date.");
+        }
+
+        // 2. Validate TransportRequest
         TransportRequest tr = transportRequestRepository.findById(request.getTransportRequestId())
                 .orElseThrow(() -> new ResourceNotFoundException("Transport request not found with id: " + request.getTransportRequestId()));
 
@@ -52,11 +66,13 @@ public class MissionServiceImpl implements MissionService {
             throw new BusinessRuleException("Cannot create mission for a transport request that is not APPROVED. Current status: " + tr.getStatus());
         }
 
-        if (missionRepository.existsByTransportRequestId(tr.getId())) {
-            throw new BusinessRuleException("A mission has already been created for transport request id: " + tr.getId());
+        boolean alreadyDispatched = missionRepository.findAll().stream()
+                .anyMatch(m -> m.getTransportRequestId().equals(tr.getId()) && m.getStatus() != MissionStatus.CANCELLED);
+        if (alreadyDispatched) {
+            throw new BusinessRuleException("Transport request #" + tr.getId() + " is already dispatched to an active mission.");
         }
 
-        // 2. Validate Vehicle
+        // 3. Validate Vehicle
         Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found with id: " + request.getVehicleId()));
 
@@ -64,7 +80,19 @@ public class MissionServiceImpl implements MissionService {
             throw new BusinessRuleException("Selected vehicle is not AVAILABLE. Current status: " + vehicle.getStatus());
         }
 
-        // 3. Validate Driver
+        boolean vehicleConflict = missionRepository.findAll().stream()
+                .filter(m -> m.getVehicleId().equals(vehicle.getId()) && m.getStatus() != MissionStatus.CANCELLED)
+                .anyMatch(m -> {
+                    LocalDateTime s = m.getPlannedStartDate();
+                    LocalDateTime e = m.getPlannedEndDate();
+                    if (s == null || e == null) return false;
+                    return request.getPlannedStartDate().isBefore(e) && request.getPlannedEndDate().isAfter(s);
+                });
+        if (vehicleConflict) {
+            throw new BusinessRuleException("Vehicle [" + vehicle.getRegistrationNumber() + "] is already scheduled for another active mission during the selected time period.");
+        }
+
+        // 4. Validate Driver
         DriverProfile driver = driverProfileRepository.findById(request.getDriverProfileId())
                 .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found with id: " + request.getDriverProfileId()));
 
@@ -72,7 +100,20 @@ public class MissionServiceImpl implements MissionService {
             throw new BusinessRuleException("Selected driver is not AVAILABLE. Current status: " + driver.getAvailabilityStatus());
         }
 
-        // 4. Create Mission
+        boolean driverConflict = missionRepository.findAll().stream()
+                .filter(m -> m.getDriverProfileId().equals(driver.getId()) && m.getStatus() != MissionStatus.CANCELLED)
+                .anyMatch(m -> {
+                    LocalDateTime s = m.getPlannedStartDate();
+                    LocalDateTime e = m.getPlannedEndDate();
+                    if (s == null || e == null) return false;
+                    return request.getPlannedStartDate().isBefore(e) && request.getPlannedEndDate().isAfter(s);
+                });
+        if (driverConflict) {
+            String driverName = authServiceFacade.getDriverName(driver.getStaffUserId());
+            throw new BusinessRuleException("Driver [" + driverName + "] is already scheduled for another active mission during the selected time period.");
+        }
+
+        // 5. Create Mission
         Mission mission = Mission.builder()
                 .transportRequestId(tr.getId())
                 .vehicleId(vehicle.getId())
@@ -92,6 +133,9 @@ public class MissionServiceImpl implements MissionService {
         vehicleRepository.save(vehicle);
         driverProfileRepository.save(driver);
         Mission savedMission = missionRepository.save(mission);
+
+        auditLogService.logCurrentActor("CREATE_MISSION", "MISSION", 
+                "Dispatched mission #" + savedMission.getId() + " for request #" + tr.getId() + " (Vehicle: " + vehicle.getRegistrationNumber() + ", Driver ID: " + driver.getId() + ")");
 
         return mapToDtoWithDetails(savedMission);
     }
@@ -201,6 +245,10 @@ public class MissionServiceImpl implements MissionService {
 
         mission.setStatus(status);
         Mission saved = missionRepository.save(mission);
+
+        auditLogService.logCurrentActor("UPDATE_MISSION_STATUS", "MISSION", 
+                "Updated mission #" + saved.getId() + " status to: " + status);
+
         return mapToDtoWithDetails(saved);
     }
 

@@ -45,6 +45,9 @@ class AuthServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private com.example.tms.authService.service.AuditLogService auditLogService;
+
     @InjectMocks
     private AuthServiceImpl authService;
 

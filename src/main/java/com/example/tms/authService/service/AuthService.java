@@ -3,6 +3,8 @@ package com.example.tms.authService.service;
 import com.example.tms.authService.dto.request.*;
 import com.example.tms.authService.dto.response.*;
 
+import java.util.List;
+
 public interface AuthService {
 
     ClientResponse registerClient(RegisterClientRequest request);
@@ -20,4 +22,8 @@ public interface AuthService {
     void enableAccount(Long targetId, boolean isClient, String actorUsername);
 
     void changePassword(String username, boolean isClient, String oldPassword, String newPassword);
+
+    List<StaffResponse> getAllStaff();
+
+    List<ClientResponse> getAllClients();
 }

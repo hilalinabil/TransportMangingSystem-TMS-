@@ -1,5 +1,6 @@
 package com.example.tms.tmsCore.service.impl;
 
+import com.example.tms.authService.service.AuditLogService;
 import com.example.tms.tmsCore.dto.MaintenanceRecordDto;
 import com.example.tms.tmsCore.dto.MaintenanceRecordRequest;
 import com.example.tms.tmsCore.exception.BusinessRuleException;
@@ -27,6 +28,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
 
     private final MaintenanceRecordRepository maintenanceRecordRepository;
     private final VehicleRepository vehicleRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional("tmsTransactionManager")
@@ -46,6 +48,10 @@ public class MaintenanceServiceImpl implements MaintenanceService {
 
         MaintenanceRecord record = MaintenanceRecordMapper.toEntity(request);
         MaintenanceRecord saved = maintenanceRecordRepository.save(record);
+
+        auditLogService.logCurrentActor("CREATE_MAINTENANCE", "MAINTENANCE", 
+                "Scheduled maintenance #" + saved.getId() + " for vehicle " + vehicle.getRegistrationNumber() + " (Type: " + saved.getMaintenanceType() + ")");
+
         return MaintenanceRecordMapper.toDto(saved, vehicle.getRegistrationNumber());
     }
 
@@ -76,6 +82,10 @@ public class MaintenanceServiceImpl implements MaintenanceService {
 
         MaintenanceRecordMapper.updateEntity(request, record);
         MaintenanceRecord updated = maintenanceRecordRepository.save(record);
+
+        auditLogService.logCurrentActor("UPDATE_MAINTENANCE", "MAINTENANCE", 
+                "Updated maintenance record #" + updated.getId() + " for vehicle " + newVehicle.getRegistrationNumber());
+
         return MaintenanceRecordMapper.toDto(updated, newVehicle.getRegistrationNumber());
     }
 
@@ -147,6 +157,10 @@ public class MaintenanceServiceImpl implements MaintenanceService {
 
         record.setStatus(status);
         MaintenanceRecord saved = maintenanceRecordRepository.save(record);
+
+        auditLogService.logCurrentActor("UPDATE_MAINTENANCE_STATUS", "MAINTENANCE", 
+                "Updated status for maintenance #" + saved.getId() + " to: " + status);
+
         return MaintenanceRecordMapper.toDto(saved, vehicle.getRegistrationNumber());
     }
 }

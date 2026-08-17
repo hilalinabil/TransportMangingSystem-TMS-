@@ -6,12 +6,15 @@ import com.example.tms.tmsCore.dto.DriverProfileRequest;
 
 public class DriverProfileMapper {
 
-    public static DriverProfileDto toDto(DriverProfile profile, String driverName) {
+    public static DriverProfileDto toDto(DriverProfile profile, String driverName, String matricule, String email) {
         if (profile == null) return null;
         return DriverProfileDto.builder()
                 .id(profile.getId())
                 .staffUserId(profile.getStaffUserId())
+                .matricule(matricule)
                 .driverName(driverName)
+                .fullName(driverName)
+                .email(email)
                 .licenseNumber(profile.getLicenseNumber())
                 .licenseCategory(profile.getLicenseCategory())
                 .licenseExpirationDate(profile.getLicenseExpirationDate())

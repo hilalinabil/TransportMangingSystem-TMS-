@@ -7,10 +7,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -56,6 +58,16 @@ public class AuthController {
         return new ResponseEntity<>(response, HttpStatus.CREATED);
     }
 
+    @GetMapping("/staff/all")
+    public ResponseEntity<List<StaffResponse>> getAllStaff() {
+        return ResponseEntity.ok(authService.getAllStaff());
+    }
+
+    @GetMapping("/clients/all")
+    public ResponseEntity<List<ClientResponse>> getAllClients() {
+        return ResponseEntity.ok(authService.getAllClients());
+    }
+
     @PostMapping("/account/disable")
     public ResponseEntity<Map<String, String>> disableAccount(
             @RequestParam Long targetId,
@@ -81,7 +93,6 @@ public class AuthController {
             @Valid @RequestBody ChangePasswordRequest request,
             Principal principal
     ) {
-        // We determine whether the caller is a client or staff based on their role in the security context
         boolean isClient = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
                 .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals("ROLE_CLIENT"));
 

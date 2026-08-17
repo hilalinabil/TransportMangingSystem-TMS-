@@ -27,23 +27,25 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(AbstractHttpConfigurer::disable)
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(jwtEntryPoint))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers(
                                 "/auth/client/register",
                                 "/auth/client/login",
                                 "/auth/staff/login"
                         ).permitAll()
                         .requestMatchers("/auth/admin/create").hasRole("SUPER_ADMIN")
-                        .requestMatchers("/auth/staff/create").hasAnyRole("SUPER_ADMIN", "ADMIN")
                         .requestMatchers(
+                                "/auth/staff/create",
+                                "/auth/staff/all",
+                                "/auth/clients/all",
                                 "/auth/account/disable",
-                                "/auth/account/enable"
+                                "/auth/account/enable",
+                                "/api/audit-logs"
                         ).hasAnyRole("SUPER_ADMIN", "ADMIN")
                         .requestMatchers("/auth/password/change").authenticated()
                         .anyRequest().authenticated()

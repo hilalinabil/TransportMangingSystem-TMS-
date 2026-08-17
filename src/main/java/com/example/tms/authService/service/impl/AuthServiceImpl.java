@@ -10,6 +10,7 @@ import com.example.tms.authService.repository.ClientUserRepository;
 import com.example.tms.authService.repository.StaffUserRepository;
 import com.example.tms.authService.security.JwtService;
 import com.example.tms.authService.service.AuthService;
+import com.example.tms.authService.service.AuditLogService;
 import com.example.tms.authService.event.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +33,7 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional
@@ -58,6 +61,10 @@ public class AuthServiceImpl implements AuthService {
                 savedClient.getEmail(),
                 savedClient.getEnabled()
         ));
+
+        auditLogService.log(savedClient.getEmail(), "CLIENT", "REGISTER", "AUTH", 
+                "Client company registered: " + savedClient.getCompanyName());
+
         return mapToClientResponse(savedClient);
     }
 
@@ -82,6 +89,8 @@ public class AuthServiceImpl implements AuthService {
 
         String token = jwtService.generateToken(client.getEmail(), client.getId(), "CLIENT");
 
+        auditLogService.log(client.getEmail(), "CLIENT", "LOGIN", "AUTH", "Successful client login");
+
         return AuthResponse.builder()
                 .token(token)
                 .tokenType("Bearer")
@@ -96,7 +105,6 @@ public class AuthServiceImpl implements AuthService {
     public AuthResponse loginStaff(StaffLoginRequest request) {
         log.info("Staff login attempt for matricule/email: {}", request.getMatricule());
 
-        // Allow login by matricule or email for flexibility
         StaffUser staff = staffUserRepository.findByMatricule(request.getMatricule())
                 .or(() -> staffUserRepository.findByEmail(request.getMatricule()))
                 .orElseThrow(() -> new InvalidCredentialsException("Invalid matricule/email or password"));
@@ -113,6 +121,8 @@ public class AuthServiceImpl implements AuthService {
         staffUserRepository.save(staff);
 
         String token = jwtService.generateToken(staff.getMatricule(), staff.getId(), staff.getRole().name());
+
+        auditLogService.log(staff.getMatricule(), staff.getRole().name(), "LOGIN", "AUTH", "Successful staff authentication");
 
         return AuthResponse.builder()
                 .token(token)
@@ -164,6 +174,10 @@ public class AuthServiceImpl implements AuthService {
                 savedAdmin.getLastName(),
                 savedAdmin.getEnabled()
         ));
+
+        auditLogService.log(superAdminUsername, superAdmin.getRole().name(), "CREATE_ADMIN", "STAFF",
+                "Created admin account: " + savedAdmin.getMatricule() + " (" + savedAdmin.getEmail() + ")");
+
         return mapToStaffResponse(savedAdmin);
     }
 
@@ -176,7 +190,6 @@ public class AuthServiceImpl implements AuthService {
                 .or(() -> staffUserRepository.findByEmail(adminUsername))
                 .orElseThrow(() -> new UserNotFoundException("Admin actor not found"));
 
-        // Only ADMIN or SUPER_ADMIN can create FLEET_MANAGER, OPERATIONS_MANAGER, DRIVER
         if (admin.getRole() != Role.ADMIN && admin.getRole() != Role.SUPER_ADMIN) {
             throw new UnauthorizedActionException("Only ADMIN or SUPER_ADMIN is authorized to create staff members");
         }
@@ -214,21 +227,23 @@ public class AuthServiceImpl implements AuthService {
                 savedStaff.getLastName(),
                 savedStaff.getEnabled()
         ));
+
+        auditLogService.log(adminUsername, admin.getRole().name(), "CREATE_STAFF", "STAFF",
+                "Provisioned staff account: " + savedStaff.getMatricule() + " [" + savedStaff.getRole() + "]");
+
         return mapToStaffResponse(savedStaff);
     }
 
     @Override
     @Transactional
     public void disableAccount(Long targetId, boolean isClient, String actorUsername) {
-        log.info("Actor {} requesting deactivation of {} user id: {}", actorUsername, isClient ? "Client" : "Staff",
-                targetId);
+        log.info("Actor {} requesting deactivation of {} user id: {}", actorUsername, isClient ? "Client" : "Staff", targetId);
 
         StaffUser actor = staffUserRepository.findByMatricule(actorUsername)
                 .or(() -> staffUserRepository.findByEmail(actorUsername))
                 .orElseThrow(() -> new UserNotFoundException("Actor not found"));
 
         if (isClient) {
-            // Only SUPER_ADMIN or ADMIN can disable client accounts
             if (actor.getRole() != Role.SUPER_ADMIN && actor.getRole() != Role.ADMIN) {
                 throw new UnauthorizedActionException("You are not authorized to disable client accounts");
             }
@@ -236,14 +251,13 @@ public class AuthServiceImpl implements AuthService {
                     .orElseThrow(() -> new UserNotFoundException("Client user not found"));
             client.setEnabled(false);
             clientUserRepository.save(client);
+
+            auditLogService.log(actorUsername, actor.getRole().name(), "DISABLE_CLIENT", "USERS",
+                    "Disabled client account: " + client.getEmail());
         } else {
             StaffUser target = staffUserRepository.findById(targetId)
                     .orElseThrow(() -> new UserNotFoundException("Staff user not found"));
 
-            // Authorization rules:
-            // SUPER_ADMIN can disable anyone except themselves.
-            // ADMIN can disable FLEET_MANAGER, OPERATIONS_MANAGER, DRIVER.
-            // Other staff roles cannot disable anyone.
             if (actor.getRole() == Role.SUPER_ADMIN) {
                 if (target.getId().equals(actor.getId())) {
                     throw new UnauthorizedActionException("Super Admin cannot disable their own account");
@@ -263,14 +277,16 @@ public class AuthServiceImpl implements AuthService {
                     target.getMatricule(),
                     target.getRole()
             ));
+
+            auditLogService.log(actorUsername, actor.getRole().name(), "DISABLE_STAFF", "USERS",
+                    "Disabled staff account: " + target.getMatricule());
         }
     }
 
     @Override
     @Transactional
     public void enableAccount(Long targetId, boolean isClient, String actorUsername) {
-        log.info("Actor {} requesting activation of {} user id: {}", actorUsername, isClient ? "Client" : "Staff",
-                targetId);
+        log.info("Actor {} requesting activation of {} user id: {}", actorUsername, isClient ? "Client" : "Staff", targetId);
 
         StaffUser actor = staffUserRepository.findByMatricule(actorUsername)
                 .or(() -> staffUserRepository.findByEmail(actorUsername))
@@ -284,6 +300,9 @@ public class AuthServiceImpl implements AuthService {
                     .orElseThrow(() -> new UserNotFoundException("Client user not found"));
             client.setEnabled(true);
             clientUserRepository.save(client);
+
+            auditLogService.log(actorUsername, actor.getRole().name(), "ENABLE_CLIENT", "USERS",
+                    "Enabled client account: " + client.getEmail());
         } else {
             StaffUser target = staffUserRepository.findById(targetId)
                     .orElseThrow(() -> new UserNotFoundException("Staff user not found"));
@@ -305,6 +324,9 @@ public class AuthServiceImpl implements AuthService {
                     target.getMatricule(),
                     target.getRole()
             ));
+
+            auditLogService.log(actorUsername, actor.getRole().name(), "ENABLE_STAFF", "USERS",
+                    "Enabled staff account: " + target.getMatricule());
         }
     }
 
@@ -323,6 +345,7 @@ public class AuthServiceImpl implements AuthService {
 
             client.setPassword(passwordEncoder.encode(newPassword));
             clientUserRepository.save(client);
+            auditLogService.log(username, "CLIENT", "CHANGE_PASSWORD", "AUTH", "Client changed password");
         } else {
             StaffUser staff = staffUserRepository.findByMatricule(username)
                     .or(() -> staffUserRepository.findByEmail(username))
@@ -334,7 +357,24 @@ public class AuthServiceImpl implements AuthService {
 
             staff.setPassword(passwordEncoder.encode(newPassword));
             staffUserRepository.save(staff);
+            auditLogService.log(username, staff.getRole().name(), "CHANGE_PASSWORD", "AUTH", "Staff changed password");
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StaffResponse> getAllStaff() {
+        return staffUserRepository.findAll().stream()
+                .map(this::mapToStaffResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ClientResponse> getAllClients() {
+        return clientUserRepository.findAll().stream()
+                .map(this::mapToClientResponse)
+                .collect(Collectors.toList());
     }
 
     private synchronized String generateMatricule(Role role) {
@@ -346,7 +386,6 @@ public class AuthServiceImpl implements AuthService {
             case DRIVER -> "DRV";
         };
 
-        // Fetch only the max matricule for the specific prefix directly from the database
         String maxMatricule = staffUserRepository.findMaxMatriculeByPrefix(prefix).orElse(null);
 
         int maxId = 0;
@@ -355,7 +394,6 @@ public class AuthServiceImpl implements AuthService {
                 String numPart = maxMatricule.substring(prefix.length() + 1);
                 maxId = Integer.parseInt(numPart);
             } catch (Exception e) {
-                // Ignore parsing errors of non-standard matricules
             }
         }
 

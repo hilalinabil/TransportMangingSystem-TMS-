@@ -1,6 +1,7 @@
 package com.example.tms.tmsCore.service.impl;
 
 import com.example.tms.authService.facade.AuthServiceFacade;
+import com.example.tms.authService.service.AuditLogService;
 import com.example.tms.tmsCore.driver.DriverProfile;
 import com.example.tms.tmsCore.dto.DriverProfileDto;
 import com.example.tms.tmsCore.dto.DriverProfileRequest;
@@ -24,6 +25,7 @@ public class DriverProfileServiceImpl implements DriverProfileService {
 
     private final DriverProfileRepository driverProfileRepository;
     private final AuthServiceFacade authServiceFacade;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(value = "tmsTransactionManager", readOnly = true)
@@ -31,7 +33,9 @@ public class DriverProfileServiceImpl implements DriverProfileService {
         DriverProfile profile = driverProfileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found with id: " + id));
         String driverName = authServiceFacade.getDriverName(profile.getStaffUserId());
-        return DriverProfileMapper.toDto(profile, driverName);
+        String matricule = authServiceFacade.getDriverMatricule(profile.getStaffUserId());
+        String email = authServiceFacade.getDriverEmail(profile.getStaffUserId());
+        return DriverProfileMapper.toDto(profile, driverName, matricule, email);
     }
 
     @Override
@@ -40,7 +44,9 @@ public class DriverProfileServiceImpl implements DriverProfileService {
         DriverProfile profile = driverProfileRepository.findByStaffUserId(staffUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found for staff user id: " + staffUserId));
         String driverName = authServiceFacade.getDriverName(profile.getStaffUserId());
-        return DriverProfileMapper.toDto(profile, driverName);
+        String matricule = authServiceFacade.getDriverMatricule(profile.getStaffUserId());
+        String email = authServiceFacade.getDriverEmail(profile.getStaffUserId());
+        return DriverProfileMapper.toDto(profile, driverName, matricule, email);
     }
 
     @Override
@@ -58,16 +64,48 @@ public class DriverProfileServiceImpl implements DriverProfileService {
         DriverProfileMapper.updateEntity(request, profile);
         DriverProfile updatedProfile = driverProfileRepository.save(profile);
         String driverName = authServiceFacade.getDriverName(updatedProfile.getStaffUserId());
-        return DriverProfileMapper.toDto(updatedProfile, driverName);
+        String matricule = authServiceFacade.getDriverMatricule(updatedProfile.getStaffUserId());
+        String email = authServiceFacade.getDriverEmail(updatedProfile.getStaffUserId());
+
+        auditLogService.logCurrentActor("UPDATE_DRIVER_PROFILE", "DRIVER", 
+                "Updated driver profile #" + updatedProfile.getId() + " (" + driverName + " - License: " + updatedProfile.getLicenseNumber() + ")");
+
+        return DriverProfileMapper.toDto(updatedProfile, driverName, matricule, email);
     }
 
     @Override
-    @Transactional(value = "tmsTransactionManager", readOnly = true)
+    @Transactional("tmsTransactionManager")
     public List<DriverProfileDto> getAllDriverProfiles() {
+        // Self-healing: ensure any staff user with Role.DRIVER has a DriverProfile
+        try {
+            List<Long> driverStaffUserIds = authServiceFacade.getAllDriverStaffUserIds();
+            for (Long staffUserId : driverStaffUserIds) {
+                if (driverProfileRepository.findByStaffUserId(staffUserId).isEmpty()) {
+                    String matricule = authServiceFacade.getDriverMatricule(staffUserId);
+                    DriverProfile profile = DriverProfile.builder()
+                            .staffUserId(staffUserId)
+                            .licenseNumber("PENDING_" + (matricule != null ? matricule : staffUserId))
+                            .licenseCategory("B")
+                            .licenseExpirationDate(java.time.LocalDate.now().plusYears(5))
+                            .hireDate(java.time.LocalDate.now())
+                            .emergencyContact("N/A")
+                            .availabilityStatus(com.example.tms.tmsCore.driver.AvailabilityStatus.AVAILABLE)
+                            .notes("Auto-synced driver profile.")
+                            .build();
+                    driverProfileRepository.save(profile);
+                    log.info("Auto-synced missing DriverProfile for staffUserId: {}", staffUserId);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Auto-syncing driver profiles encountered an issue: {}", e.getMessage());
+        }
+
         return driverProfileRepository.findAll().stream()
                 .map(profile -> {
                     String driverName = authServiceFacade.getDriverName(profile.getStaffUserId());
-                    return DriverProfileMapper.toDto(profile, driverName);
+                    String matricule = authServiceFacade.getDriverMatricule(profile.getStaffUserId());
+                    String email = authServiceFacade.getDriverEmail(profile.getStaffUserId());
+                    return DriverProfileMapper.toDto(profile, driverName, matricule, email);
                 })
                 .collect(Collectors.toList());
     }
